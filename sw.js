@@ -5,7 +5,7 @@ const ASSETS_TO_CACHE = [
     './style.css',
     './app.js',
     './manifest.json',
-    'https://cdn.jsdelivr.net/npm/idb-keyval@6/dist/umd.js'
+    './idb-keyval.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,8 +32,10 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    // No interceptamos peticiones a Ollama local
-    if (event.request.url.includes('127.0.0.1:11434') || event.request.url.includes('localhost:11434')) {
+    // No interceptamos peticiones al CDN o HuggingFace para que WebLLM gestione su caché internamente
+    if (event.request.url.includes('cdn.jsdelivr.net') || 
+        event.request.url.includes('huggingface.co') ||
+        event.request.url.includes('esm.run')) {
         return;
     }
 

@@ -226,13 +226,32 @@ body {
     color: var(--danger);
 }
 
-.model-selector select {
-    padding: 6px 12px;
-    border-radius: 6px;
-    background-color: var(--bg-color);
-    border: 1px solid var(--border-color);
-    color: var(--text-main);
-    cursor: pointer;
+.model-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    font-size: 0.85rem;
+    min-width: 150px;
+}
+
+#model-status-text {
+    color: var(--text-muted);
+}
+
+.progress-bar-bg {
+    width: 100%;
+    height: 6px;
+    background-color: var(--border-color);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    background-color: var(--primary);
+    transition: width 0.3s ease;
 }
 
 .chat-history {

@@ -1,17 +1,23 @@
+import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
+
 // --- Estado y Configuración ---
-const OLLAMA_URL = 'http://127.0.0.1:11434/api/chat';
-const OLLAMA_GENERATE = 'http://127.0.0.1:11434/api/tags';
+const SELECTED_MODEL = "Llama-3.2-1B-Instruct-q4f32_1-MLC";
+let engine;
 let isConnected = false;
 let knowledgeBase = [];
+let conversationHistory = [];
 
 // Elementos del DOM
 const chatHistory = document.getElementById('chat-history');
 const userInput = document.getElementById('user-input');
 const sendBtn = document.getElementById('send-btn');
 const statusIndicator = document.getElementById('connection-status');
-const modelSelect = document.getElementById('model-select');
 const knowledgeList = document.getElementById('knowledge-list');
 const sidebar = document.getElementById('sidebar');
+
+// Elementos WebLLM UI
+const statusText = document.getElementById('model-status-text');
+const progressBar = document.getElementById('model-progress');
 
 // --- Base de Datos Local (IndexedDB) ---
 const DB_STORE = 'ollama-pwa-data';
@@ -105,36 +111,38 @@ document.getElementById('import-file').addEventListener('change', (e) => {
     }
 });
 
-// --- Chat y Ollama ---
-async function checkConnection() {
+// --- WebLLM Engine Initialization ---
+async function initializeWebLLM() {
     try {
-        const res = await fetch(OLLAMA_GENERATE);
-        if (res.ok) {
-            isConnected = true;
-            statusIndicator.textContent = 'Conectado';
-            statusIndicator.className = 'status-indicator online';
-            
-            // Actualizar modelos disponibles
-            const data = await res.json();
-            if(data.models && data.models.length > 0) {
-                modelSelect.innerHTML = '';
-                data.models.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m.name;
-                    opt.textContent = m.name;
-                    modelSelect.appendChild(opt);
-                });
-            }
-        } else {
-            throw new Error();
-        }
+        statusText.textContent = "Preparando modelo (Llama 3.2 1B)...";
+        
+        // Callback para el progreso de descarga de WebLLM
+        const initProgressCallback = (initProgress) => {
+            const progress = Math.round(initProgress.progress * 100);
+            progressBar.style.width = `${progress}%`;
+            statusText.textContent = initProgress.text;
+        };
+
+        engine = await CreateMLCEngine(SELECTED_MODEL, { initProgressCallback });
+        
+        isConnected = true;
+        statusIndicator.textContent = 'Conectado (WebGPU)';
+        statusIndicator.className = 'status-indicator online';
+        statusText.textContent = "Modelo listo";
+        progressBar.style.width = "100%";
+        progressBar.style.backgroundColor = "var(--success)";
+        
     } catch (e) {
+        console.error(e);
         isConnected = false;
-        statusIndicator.textContent = 'Desconectado';
+        statusIndicator.textContent = 'Error WebGPU';
         statusIndicator.className = 'status-indicator offline';
+        statusText.textContent = "Error al iniciar WebGPU o el modelo.";
+        progressBar.style.backgroundColor = "var(--danger)";
     }
 }
 
+// --- Chat ---
 function appendMessage(role, content) {
     const div = document.createElement('div');
     div.className = `message ${role}-msg`;
@@ -148,32 +156,28 @@ function appendMessage(role, content) {
     chatHistory.scrollTop = chatHistory.scrollHeight;
 }
 
-// Generador del System Prompt basado en el conocimiento local
 function getSystemPrompt() {
-    if (knowledgeBase.length === 0) return "Eres un asistente de IA útil.";
+    if (knowledgeBase.length === 0) return "Eres un asistente de IA útil y conciso.";
     
-    let prompt = "Eres un asistente de IA experto. Tienes el siguiente conocimiento y reglas que DEBES seguir:\n\n";
+    let prompt = "Eres un asistente de IA experto. Tienes el siguiente conocimiento y reglas que DEBES seguir estrictamente:\n\n";
     knowledgeBase.forEach(k => {
         prompt += `- ${k.title}: ${k.content}\n`;
     });
     return prompt;
 }
 
-let conversationHistory = [];
-
 async function sendMessage() {
     const text = userInput.value.trim();
     if (!text) return;
     
-    if (!isConnected) {
-        alert("Ollama no está conectado. Asegúrate de que esté corriendo en el puerto 11434 y revisa los CORS.");
+    if (!isConnected || !engine) {
+        alert("El motor de IA todavía se está descargando o inicializando. Espera a que termine.");
         return;
     }
 
     userInput.value = '';
     appendMessage('user', text);
     
-    // Configurar mensajes
     const sysPrompt = getSystemPrompt();
     const messages = [
         { role: 'system', content: sysPrompt },
@@ -183,38 +187,29 @@ async function sendMessage() {
 
     conversationHistory.push({ role: 'user', content: text });
     
-    // UI feedback
     const typingId = Date.now();
     const div = document.createElement('div');
     div.className = `message ai-msg`;
     div.id = `msg-${typingId}`;
-    div.innerHTML = `<div class="msg-content">Escribiendo...</div>`;
+    div.innerHTML = `<div class="msg-content">Procesando con tu GPU local...</div>`;
     chatHistory.appendChild(div);
     chatHistory.scrollTop = chatHistory.scrollHeight;
 
     try {
-        const response = await fetch(OLLAMA_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                model: modelSelect.value,
-                messages: messages,
-                stream: false
-            })
+        // Enviar a WebLLM
+        const reply = await engine.chat.completions.create({
+            messages: messages,
+            temperature: 0.7
         });
-
-        if (!response.ok) throw new Error('Error en la API');
         
-        const data = await response.json();
-        const reply = data.message.content;
-        
-        document.getElementById(`msg-${typingId}`).innerHTML = `<div class="msg-content">${reply.replace(/\n/g, '<br>')}</div>`;
-        conversationHistory.push({ role: 'assistant', content: reply });
+        const finalContent = reply.choices[0].message.content;
+        document.getElementById(`msg-${typingId}`).innerHTML = `<div class="msg-content">${finalContent.replace(/\n/g, '<br>')}</div>`;
+        conversationHistory.push({ role: 'assistant', content: finalContent });
         
     } catch (e) {
         console.error(e);
-        document.getElementById(`msg-${typingId}`).innerHTML = `<div class="msg-content" style="color:var(--danger)">Error al conectar con Ollama. ¿Problemas de CORS?</div>`;
-        conversationHistory.pop(); // Remove user msg from history on fail
+        document.getElementById(`msg-${typingId}`).innerHTML = `<div class="msg-content" style="color:var(--danger)">Error al procesar. Revisa la consola.</div>`;
+        conversationHistory.pop();
     }
 }
 
@@ -229,7 +224,5 @@ userInput.addEventListener('keydown', (e) => {
 // Init
 window.onload = () => {
     loadKnowledge();
-    checkConnection();
-    // Re-check connection every 10s
-    setInterval(checkConnection, 10000);
+    initializeWebLLM();
 };

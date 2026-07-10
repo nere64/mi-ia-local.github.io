@@ -42,12 +42,11 @@
                     <h1>Asistente IA</h1>
                     <span class="status-indicator offline" id="connection-status">Desconectado</span>
                 </div>
-                <div class="model-selector">
-                    <select id="model-select">
-                        <option value="llama3">llama3</option>
-                        <option value="phi3">phi3</option>
-                        <option value="mistral">mistral</option>
-                    </select>
+                <div class="model-status" id="model-status-container">
+                    <span id="model-status-text">Iniciando motor WebGPU...</span>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" id="model-progress"></div>
+                    </div>
                 </div>
             </header>
 
@@ -65,8 +64,8 @@
     </div>
 
     <!-- Cargar librería de IndexedDB ligera -->
-    <script src="https://cdn.jsdelivr.net/npm/idb-keyval@6/dist/umd.js"></script>
-    <script src="app.js"></script>
+    <script src="idb-keyval.js"></script>
+    <script type="module" src="app.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
